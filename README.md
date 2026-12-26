@@ -34,7 +34,7 @@ phases/
 ```sh
 uv sync                                   # install
 uv run pytest phases/00-python-for-ai     # one Phase
-uv run pytest phases/00-python-for-ai/exercises/01-foo   # one Exercise
+uv run pytest phases/00-python-for-ai/exercises/01-typed-models   # one Exercise
 uv run pytest -m live                     # tests that hit real APIs (cost money)
 uv run ruff check .
 ```
@@ -45,7 +45,7 @@ The roadmap is a map, not a commitment; it is tuned as we go.
 
 | # | Phase | Shape | Status |
 |---|---|---|---|
-| 0 | Python for AI engineers: uv, typing, pytest, NumPy idioms | Exercises | ⬜ |
+| 0 | [Python for AI engineers](phases/00-python-for-ai): typing, generators, decorators, asyncio, NumPy | Exercises | 🟨 |
 | 1 | Math through code: linear algebra, derivatives, probability, softmax / cross-entropy | Exercises | ⬜ |
 | 2 | Neural nets from scratch: autograd → MLP → training loop → PyTorch | Exercises + Project | ⬜ |
 | 3 | ML essentials: splits, metrics, overfitting, regularization, baselines | Exercises | ⬜ |

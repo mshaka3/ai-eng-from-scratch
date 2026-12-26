@@ -15,3 +15,11 @@ Strong TypeScript developer; comfortable but not production-level in Python. Did
 5. Tests: layered basic → edge cases → Hypothesis properties. Enforce every stated constraint (banned imports, no loops, performance) in the tests. Offline and deterministic by default; real APIs only under `@pytest.mark.live`.
 6. Validate tests per ADR 0001: reference solution passes, every Mutant fails. Do this in the scratchpad; never commit solutions or Mutants.
 7. Record the approved Brief in the Phase's `README.md` and update the roadmap table in the root `README.md`.
+
+## Test conventions
+
+- Tests load the sibling starter with `testkit.load_solution(__file__)` (every Exercise has its own `solution.py`; names would collide otherwise). `testkit` also has `assert_no_loops(func)` and `assert_not_imported(module, names)` for enforcing constraints.
+- Validating: copy the Exercise dir to a temp dir, drop the reference (or a Mutant) in as `solution.py`, run `uv run --project <repo> pytest -c <repo>/pyproject.toml <tmpdir>`. The untouched starter must fail too.
+- The starter must never break collection: don't touch solution attributes at import time (e.g. in `parametrize` lists); resolve them inside the test.
+- Don't assert `pytest.raises(RuntimeError)` against code the learner writes: the starter's `NotImplementedError` is a `RuntimeError` and passes by accident. Use a custom exception.
+- A Mutant that is actually a correct alternative (equivalent Mutant) is dropped, not "fixed" by over-constraining the tests.

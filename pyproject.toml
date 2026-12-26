@@ -3,13 +3,16 @@ name = "ai-eng-from-scratch"
 version = "0.1.0"
 description = "A test-verified curriculum for learning AI engineering by building."
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.5",
+]
 
 [dependency-groups]
 dev = [
     "pytest>=8",
     "hypothesis>=6",
     "ruff>=0.8",
+    "pytest-timeout>=2.4.0",
 ]
 
 [tool.uv]
@@ -17,6 +20,8 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["phases"]
+pythonpath = ["."]
+timeout = 60
 addopts = "-ra --import-mode=importlib -m 'not live'"
 markers = [
     "live: hits a real external API or service; costs money; run with `-m live`",
