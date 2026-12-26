@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.ipynb_checkpoints/
+.env
+*.egg-info/
+
+# Model weights, datasets and run artifacts stay local
+data/
+checkpoints/
+runs/
+*.pt
+*.safetensors
