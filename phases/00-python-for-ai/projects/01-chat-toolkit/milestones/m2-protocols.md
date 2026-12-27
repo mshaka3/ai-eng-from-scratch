@@ -103,7 +103,31 @@ Lists are passed by reference, as in JS. If you store a list someone passed you 
 
 ## Instructions
 
-Implement in `chat_toolkit/client.py`. `messages` is always a sequence (a list or a tuple) of `Message`.
+Implement in `chat_toolkit/client.py`.
+
+Types used in the signatures:
+- `Sequence[Message]`: a list or a tuple of `Message`. You can index it, take its `len()`, and loop over it, including with `reversed()`.
+- `Iterable[str]`: anything you can loop over once to get strings: a list, a tuple, or a one-shot iterator such as a generator.
+- `Iterator[str]`: an iterator of strings (Concept section 5).
+
+### What you are building
+
+```python
+history = [Message(Role.USER, "hi")]
+
+client = FakeClient(["Hello!", "Bye."])
+client.complete(history)          # "Hello!"   (first reply)
+list(client.stream(history))      # ["Bye", "."]   (second reply, in chunks of 3 characters)
+client.complete(history)          # raises ScriptExhausted: no replies left
+client.calls                      # [(Message(role=<Role.USER: 'user'>, content='hi'),),
+                                  #  (Message(role=<Role.USER: 'user'>, content='hi'),)]
+
+echo = EchoClient()
+echo.complete(history)            # "You said: hi"
+"".join(echo.stream(history))     # "You said: hi"
+
+isinstance(client, LLMClient)     # True, although FakeClient doesn't inherit from LLMClient
+```
 
 ### `LLMClient`
 A **runtime-checkable Protocol** with two methods:
@@ -116,17 +140,19 @@ Any object with both methods is an `LLMClient`. Neither `FakeClient` nor `EchoCl
 Already defined in the starter: the exception `FakeClient` raises when it has no replies left.
 
 ### `FakeClient(replies, chunk_size=3)`
-A scripted client for tests: it returns pre-written replies, in order, and records what it was sent.
-- `replies` is any iterable of strings. The client keeps its own copy, so later changes to the caller's list don't affect it.
-- Each call to `complete` or `stream` uses up the next reply; the two methods share one script. When no replies are left, the call raises `ScriptExhausted`.
-- `calls` is a list with one entry per call that got a reply: a **tuple** of the messages it was sent, as they were at call time. Calls that raise `ScriptExhausted` are not recorded.
-- `stream` yields the reply in consecutive pieces of `chunk_size` characters; the last may be shorter. An empty reply yields nothing.
-- `chunk_size < 1` raises `ValueError` when the client is created.
+A scripted stand-in for a real model, used in tests: you give it the replies up front, it hands them out one per call, in order, and it records what each call was sent.
+
+- **The script.** `replies` is any iterable of strings. The client stores its own copy, so if the caller later changes their list, the client's script doesn't change.
+- **One reply per call.** Each call to `complete` *or* `stream` uses up the next reply. The two methods share the same script: with `["a", "b"]`, calling `stream` then `complete` gives `"a"` then `"b"`.
+- **Running out.** When no replies are left, the call raises `ScriptExhausted`. For `stream`, it may raise either when `stream` is called or when the caller starts iterating; both are accepted.
+- **Recording.** `calls` is a list with one entry per call that got a reply, in order. Each entry is a **tuple** of the `Message`s that call was sent. It must be a separate copy: if the caller appends to their message list after the call, the recorded entry doesn't change. A call that raised `ScriptExhausted` is not recorded.
+- **Streaming.** `stream` yields the reply in consecutive pieces of `chunk_size` characters; the last piece may be shorter. `"abcdefgh"` with `chunk_size=3` yields `"abc"`, `"def"`, `"gh"`. An empty reply yields nothing.
+- **Validation.** `chunk_size < 1` raises `ValueError` when the client is created.
 
 ### `EchoClient()`
-A toy client for demos.
-- `complete` returns `"You said: "` followed by the content of the most recent `USER` message. If there is no user message, it raises `ValueError`.
-- `stream` returns an iterator whose chunks join to exactly what `complete` returns.
+A toy client for demos. It has no script and no state.
+- `complete` returns `"You said: "` followed by the content of the most recent `USER` message (the last one in the sequence, ignoring other roles). If there is no `USER` message at all, it raises `ValueError`.
+- `stream` returns an iterator whose chunks join to exactly what `complete` returns. How you split it is up to you; a single chunk is fine.
 
 ## Run
 
