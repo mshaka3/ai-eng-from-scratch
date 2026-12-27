@@ -11,7 +11,7 @@ See [`GLOSSARY.md`](GLOSSARY.md) for the vocabulary used here.
 - **Instructions are separate from Hints.** `README.md` in each Exercise says exactly what to build and never how. `hints.md` is only for when you are stuck.
 - **Tests decide.** Tests are visible from the start; work red → green. Constraints in the Instructions (e.g. "no loops", "no scipy") are enforced by the tests.
 - **No solutions in the repo.** Tests are validated against reference solutions and **Mutants** outside the repo (see [ADR 0001](docs/adr/0001-tests-validated-by-mutants-no-solutions-in-repo.md)).
-- **A Phase is done** when all its tests pass. A `NOTES.md` in your own words is optional and recommended.
+- **A Phase is done** when all its tests pass (and, for Projects split into Milestones, every Milestone has had its Review). A `NOTES.md` in your own words is optional and recommended.
 
 ## Layout
 
@@ -29,6 +29,17 @@ phases/
     NOTES.md               # optional, your own words
 ```
 
+## Working on your own solutions
+
+`main` holds only the curriculum: starters, tests, Instructions and Hints. Do your work on your own branch, so `main` stays clean for the next learner:
+
+```sh
+git switch -c solutions/<your-name>     # once
+git merge main                          # whenever main gets new Phases or fixes
+```
+
+Never merge a solutions branch into `main`. `git diff main` shows everything you have solved.
+
 ## Running
 
 ```sh
@@ -45,7 +56,7 @@ The roadmap is a map, not a commitment; it is tuned as we go.
 
 | # | Phase | Shape | Status |
 |---|---|---|---|
-| 0 | [Python for AI engineers](phases/00-python-for-ai): typing, generators, decorators, asyncio, NumPy | Exercises | 🟨 |
+| 0 | [Python for AI engineers](phases/00-python-for-ai): typing, generators, decorators, asyncio, NumPy | 3 Projects (Milestones) | 🟨 |
 | 1 | Math through code: linear algebra, derivatives, probability, softmax / cross-entropy | Exercises | ⬜ |
 | 2 | Neural nets from scratch: autograd → MLP → training loop → PyTorch | Exercises + Project | ⬜ |
 | 3 | ML essentials: splits, metrics, overfitting, regularization, baselines | Exercises | ⬜ |

@@ -5,7 +5,7 @@ A personal, test-verified curriculum for learning AI engineering by building: a 
 ## Language
 
 **Phase**:
-One topic of the curriculum, worked through in order and built only when the previous one is done. Contains **Exercises**, a **Project**, or both, plus a **Reading List**.
+One topic of the curriculum, worked through in order and built only when the previous one is done. Contains **Exercises**, one or more **Projects**, or both, plus a **Reading List**.
 _Avoid_: Topic, module, chapter, lesson
 
 **Phase Brief**:
@@ -19,6 +19,14 @@ _Avoid_: Problem, task, kata
 **Project**:
 A larger build inside a **Phase**, made of several connected parts, that is verified by tests as a whole.
 _Avoid_: Capstone (except for the final one), app
+
+**Milestone**:
+One step of a **Project**: a short lesson, **Instructions** for the next piece of the Project, and tests for that piece. Earlier Milestones' tests keep passing as the Project grows.
+_Avoid_: Step, stage, part, lesson
+
+**Review**:
+The check after a **Milestone** passes its tests: tests, ruff and pyright are run, then the code is read for mistakes the tests can't catch. Findings are recorded in the **Project**'s `REVIEWS.md`.
+_Avoid_: Code review (when meaning this), feedback, grading
 
 **Mutant**:
 A plausible wrong solution that an **Exercise**'s or **Project**'s tests must reject; used to prove the tests are trustworthy, never kept in the repo.

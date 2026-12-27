@@ -13,6 +13,8 @@ dev = [
     "hypothesis>=6",
     "ruff>=0.8",
     "pytest-timeout>=2.4.0",
+    "pyright>=1.1.414",
+    "ipython>=9.19.1",
 ]
 
 [tool.uv]
@@ -34,3 +36,19 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.pyright]
+include = ["phases", "testkit"]
+# Tests call your code with wrong types on purpose (to check the errors), so only the code is checked.
+exclude = ["phases/**/tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+# Each Project's package lives in its own folder; list the folders so imports resolve.
+extraPaths = [
+    "phases/00-python-for-ai/projects/01-chat-toolkit",
+    "phases/00-python-for-ai/projects/02-batch-runner",
+    "phases/00-python-for-ai/projects/03-vector-search",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["testkit", "chat_toolkit", "batch_runner", "vector_search"]

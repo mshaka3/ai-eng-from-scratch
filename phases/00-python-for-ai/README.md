@@ -4,17 +4,51 @@
 
 By the end of this Phase you can write idiomatic, typed Python the way AI codebases use it:
 
-- typed data models and structural interfaces (dataclasses, enums, Protocols)
+- classes, dataclasses, enums and Protocols for typed data models and interfaces
 - lazy data pipelines (iterators and generators)
 - decorators (retries with backoff, caching) and context managers (timing, atomic file writes)
 - concurrent I/O with `asyncio` (bounded fan-out, timeouts, fallbacks)
 - vectorized NumPy: shapes and broadcasting, pairwise similarity, masking and fancy indexing
 
-You can also read pytest and Hypothesis tests fluently. Every later Phase depends on that.
+You also learn to read pytest and Hypothesis tests fluently, and to keep pyright happy. Every later Phase depends on that.
 
 ## Calibration
 
-These were the answers that set this Phase's depth: no prior knowledge of generators, broadcasting, dataclasses, Protocols, decorators with arguments, or asyncio. So every Exercise starts with a short **Concept** section, the topics are split into 9 small Exercises, and every Exercise has staged Hints.
+The calibration answers set this Phase's depth: Python classes, dataclasses, generators, broadcasting, Protocols, decorators with arguments and asyncio are all new. So the Phase is **project-based**, and each Project is split into small **Milestones**. Each Milestone teaches one idea right before you need it, and gets a **Review** before you move on.
+
+This Phase is a trial of the project-based format. If it works, later Phases will use it too.
+
+## How a Milestone works
+
+1. Open the Milestone file, e.g. `projects/01-chat-toolkit/milestones/m1-classes.md`. Read the **Concept** section and run its examples in IPython (see [Running the examples](#running-the-examples)). Then read the tutorials under **Learn**. **Reference** is API documentation, for looking things up while you work.
+2. Read the **Instructions** and run that Milestone's tests. They fail at first:
+   `uv run pytest phases/00-python-for-ai/projects/01-chat-toolkit/tests/test_m1_models.py`
+3. Write the code in the Project's package (e.g. `chat_toolkit/models.py`) until the tests pass. To stop at the first failure, add `-x`. To run one test, add `-k name`.
+4. Stuck? Open the Milestone's hints file one hint at a time, or ask.
+5. When it's green, ask for a **Review** (for example, "review P1 M1"). The Review:
+   - runs the tests for this and all earlier Milestones
+   - runs `uv run ruff check <project>` and `uv run pyright <project>/<package>`
+   - reads your code for what tests can't catch: unidiomatic Python, wrong or missing types, bugs that pass by accident, edge cases, naming
+   - appends the findings to the Project's `REVIEWS.md`.
+
+   Fix the findings, then commit and start the next Milestone.
+
+Every Milestone's code stays in the Project, so the earlier tests must keep passing as the code grows.
+
+## Running the examples
+
+Use IPython, not the plain `python` shell. The plain shell treats a blank line inside a pasted class or function as the end of the block, so pasted examples fail with `IndentationError`.
+
+```sh
+uv run ipython --InteractiveShell.ast_node_interactivity=all
+```
+
+The flag makes IPython show the value of *every* line in a pasted block, not just the last one, so you see each result the example's comments describe. To save typing it, add `alias py='uv run ipython --InteractiveShell.ast_node_interactivity=all'` to your `~/.zshrc`.
+
+- **Paste** a whole example block and press Enter. IPython runs it as one unit.
+- If pasting still misbehaves in your terminal, type `%cpaste`, press Enter, paste, then type `--` on its own line and press Enter.
+- An example line commented with an error (like `# ValueError`) is *supposed* to raise. When it does, the lines after it in that block don't run, so paste those next.
+- `Song?` shows help for any name. Press Tab to autocomplete attributes.
 
 ## Reading List
 
@@ -22,39 +56,21 @@ These were the answers that set this Phase's depth: no prior knowledge of genera
 |---|---|---|
 | Before | pytest: [Get Started](https://docs.pytest.org/en/stable/getting-started.html), [How to use fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html) | ✅ |
 | Before | Hypothesis: [Quickstart](https://hypothesis.readthedocs.io/en/latest/quickstart.html) | ✅ |
-| Before Ex 07 | Nicolas Rougier, [*From Python to NumPy*](https://www.labri.fr/perso/nrougier/from-python-to-numpy/), ch. 2–3 | ✅ |
-| Before Ex 07 | NumPy user guide: [Broadcasting](https://numpy.org/doc/stable/user/basics.broadcasting.html), [Indexing on ndarrays](https://numpy.org/doc/stable/user/basics.indexing.html) | ✅ |
-| During | Jake VanderPlas, [*Python Data Science Handbook*](https://jakevdp.github.io/PythonDataScienceHandbook/), ch. 2 (NumPy) | ✅ |
+| During | Each Milestone's **Learn** list: the [Python tutorial](https://docs.python.org/3/tutorial/), Real Python articles, the [*Python Data Science Handbook*](https://jakevdp.github.io/PythonDataScienceHandbook/) ch. 2 and Nicolas Rougier's [*From Python to NumPy*](https://www.labri.fr/perso/nrougier/from-python-to-numpy/) | ✅ |
 | During | Luciano Ramalho, *Fluent Python* (2nd ed.), ch. 5, 8, 9, 13, 17, 18, 19–21 | ❌ optional |
-
-Each Exercise's `README.md` links the exact docs section for its topic.
 
 ## Build Sources
 
-NumPy docs, Rougier, VanderPlas, the Python `typing`/`asyncio`/`contextlib` docs, and the Reference Repo's Phase 00 and `practice/` folder. All free.
+The NumPy docs, Rougier, VanderPlas, the Python tutorial and `typing`/`asyncio`/`contextlib` docs, Real Python, and the Reference Repo's Phase 00 and `practice/` folder. All free.
 
-## Exercises
+## Projects
 
-Work in order; each builds on the previous ones.
+Work in order.
 
-| # | Exercise | You build |
-|---|---|---|
-| 01 | [Typed models](exercises/01-typed-models) | `Role`, `Message`, `Conversation`: validated chat messages |
-| 02 | [Protocols](exercises/02-protocols) | a `Tokenizer` Protocol and two tokenizers that satisfy it structurally |
-| 03 | [Generators](exercises/03-generators) | `batched`, a lazy `read_jsonl`, and `chunk_text` for RAG |
-| 04 | [Decorators](exercises/04-decorators) | `count_calls`, `retry` with backoff, `memoize` |
-| 05 | [Context managers](exercises/05-context-managers) | `Timer`, `temporary_attr`, `atomic_write` |
-| 06 | [asyncio](exercises/06-asyncio) | bounded concurrent `fetch_all`, `with_fallback`, async `abatched` |
-| 07 | [Shapes and broadcasting](exercises/07-broadcasting) | 16 shape predictions, then broadcasting functions |
-| 08 | [Vectorize it](exercises/08-vectorize) | memory-safe pairwise distances, cosine similarity, k-NN |
-| 09 | [Indexing and masking](exercises/09-indexing-masking) | `top_k`, `padding_mask`, `masked_mean`, `gather_rows`, `scatter_add` |
+| # | Project | You build | Milestones |
+|---|---|---|---|
+| P1 | [Chat toolkit](projects/01-chat-toolkit) | The data layer of an LLM app: typed messages, a client interface, streaming, safe saving | 5 |
+| P2 | [Batch runner](projects/02-batch-runner) | Calling a flaky LLM API at scale: retries, caching, bounded concurrency, timeouts, fallbacks | 4 |
+| P3 | [Vector search](projects/03-vector-search) | The core of RAG in NumPy: embeddings, cosine similarity, top-k, masked pooling | 4 |
 
-## Workflow per Exercise
-
-1. Read the Exercise's `README.md`: Concept, then Instructions.
-2. Run its tests and watch them fail: `uv run pytest phases/00-python-for-ai/exercises/01-typed-models`
-3. Fill in `solution.py` until everything is green. Run a single test with `-k name`, and stop at the first failure with `-x`.
-4. Stuck? Open `hints.md` one hint at a time, or ask for a review.
-5. Commit your solution.
-
-The Phase is done when `uv run pytest phases/00-python-for-ai` is all green.
+The Phase is done when `uv run pytest phases/00-python-for-ai` is all green and every Milestone has had its Review.
