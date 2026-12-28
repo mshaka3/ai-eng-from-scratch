@@ -185,5 +185,19 @@ def test_echo_stream_joins_to_complete():
     assert "".join(out) == EchoClient().complete(history)
 
 
+def test_echo_user_message_with_empty_content():
+    assert EchoClient().complete(msgs(("user", ""))) == "You said: "
+
+
+def test_echo_stream_matches_complete_with_several_user_messages():
+    history = msgs(("user", "first"), ("assistant", "a"), ("user", "second"))
+    assert "".join(EchoClient().stream(history)) == "You said: second"
+
+
+def test_echo_stream_without_user_message():
+    with pytest.raises(ValueError):
+        list(EchoClient().stream(msgs(("system", "s"))))
+
+
 def test_echo_accepts_tuple():
     assert EchoClient().complete(tuple(hi())) == "You said: hi"
