@@ -30,4 +30,3 @@ def save_conversation(conversation: Conversation, path: str | PathLike[str]) -> 
 
 def load_conversation(path: str | PathLike[str]) -> Conversation:
     raise NotImplementedError  # TODO (M4)
-

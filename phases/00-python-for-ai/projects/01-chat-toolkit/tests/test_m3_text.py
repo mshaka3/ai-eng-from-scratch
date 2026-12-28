@@ -1,5 +1,9 @@
 import itertools
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from hypothesis import given
@@ -133,6 +137,29 @@ def test_read_jsonl_empty_file(tmp_path):
 def test_read_jsonl_unicode(tmp_path):
     p = write(tmp_path, json.dumps({"t": "héllo 🙂"}, ensure_ascii=False) + "\n")
     assert list(read_jsonl(p)) == [{"t": "héllo 🙂"}]
+
+
+UTF8_CHECK = """
+import sys
+sys.path.insert(0, sys.argv[2])
+from chat_toolkit.text import read_jsonl
+assert list(read_jsonl(sys.argv[1])) == [{"t": "h\\u00e9llo \\U0001f642"}]
+"""
+
+
+def test_read_jsonl_decodes_utf8_whatever_the_default_encoding(tmp_path):
+    """JSON Lines files are UTF-8. Runs read_jsonl in a fresh Python whose default encoding
+    is ASCII (as on some servers and in Docker images), so a UTF-8 default can't hide the bug."""
+    p = write(tmp_path, json.dumps({"t": "héllo 🙂"}, ensure_ascii=False) + "\n")
+    script = tmp_path / "check.py"
+    script.write_text(UTF8_CHECK, encoding="utf-8")
+    project = Path(text_module.__file__).resolve().parents[1]
+    env = {**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8=0", str(script), str(p), str(project)],
+        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("bad", ["{not json}", '{"a": 1', "[1, 2]", "3", '"str"', "null"])
