@@ -42,6 +42,9 @@ include = ["phases", "testkit"]
 # Tests call your code with wrong types on purpose (to check the errors), so only the code is checked.
 exclude = ["phases/**/tests"]
 pythonVersion = "3.12"
+# Use the project's .venv (where hypothesis, numpy, ... are installed), whichever interpreter the editor picked.
+venvPath = "."
+venv = ".venv"
 typeCheckingMode = "standard"
 # Each Project's package lives in its own folder; list the folders so imports resolve.
 extraPaths = [
