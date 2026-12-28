@@ -102,6 +102,7 @@ Groups items into lists of length `n`. The last list may be shorter, and empty l
 
 ### `read_jsonl(path) -> Iterator[dict]`
 Yields one parsed object per line of a [JSON Lines](https://jsonlines.org/) file at `path` (a `str` or `pathlib.Path`).
+- The file is UTF-8, as JSON Lines requires, whatever the machine's default encoding is.
 - Lines that are empty or contain only whitespace are skipped.
 - A line that is not valid JSON, or whose JSON is not an object (for example `[1, 2]` or `3`), raises `ValueError` whose message contains `line N`, where `N` is the 1-based line number in the file.
 - Lazy: an invalid line only raises when iteration reaches it, so the valid lines before it are yielded first. Opening the file happens on first iteration. A missing file raises `FileNotFoundError` on the first `next()`, not at call time.
