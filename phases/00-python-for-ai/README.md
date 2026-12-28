@@ -35,6 +35,41 @@ This Phase is a trial of the project-based format. If it works, later Phases wil
 
 Every Milestone's code stays in the Project, so the earlier tests must keep passing as the code grows.
 
+## Reading a failing test
+
+Every failure shows two things: a line starting with `>` (the test's code, i.e. what was called and what was expected) and lines starting with `E` (what actually happened). Read the `>` line first. Tests are written `assert <your result> == <expected>`, so **left is yours, right is expected**. There are three kinds:
+
+**1. Wrong value**
+
+```
+>       assert "".join(client.stream(history)) == "You said: second"
+E       AssertionError: assert 'You said: firstsecond' == 'You said: second'
+E         - You said: second          <- "-" is expected
+E         + You said: firstsecond     <- "+" is what your code produced
+```
+
+**2. No exception where one was expected**
+
+```
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE ValueError
+```
+
+The code inside that `with` block should have raised `ValueError` but finished normally. Open the test file at the line number shown to see the call.
+
+**3. An exception where a value was expected**
+
+```
+>       assert client.complete(history) == "You said: "
+...
+>           raise ValueError("no user message")      <- the line in YOUR code that raised
+E           ValueError: no user message
+```
+
+pytest also prints the arguments your function received, so you can see the exact input that hit the bug.
+
+If the `>` line isn't enough, open the test: its name describes the rule (`test_echo_stream_without_user_message`). Useful flags: `-x` stops at the first failure, `-vv` shows full values instead of shortened ones, `--tb=short` hides your code and shows only the test line.
+
 ## Running the examples
 
 Use IPython, not the plain `python` shell. The plain shell treats a blank line inside a pasted class or function as the end of the block, so pasted examples fail with `IndentationError`.
