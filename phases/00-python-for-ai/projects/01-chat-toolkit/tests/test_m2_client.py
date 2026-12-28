@@ -199,5 +199,12 @@ def test_echo_stream_without_user_message():
         list(EchoClient().stream(msgs(("system", "s"))))
 
 
+@given(st.lists(st.tuples(st.sampled_from(["system", "user", "assistant"]), st.text(max_size=8)),
+                min_size=1, max_size=6).filter(lambda pairs: any(r == "user" for r, _ in pairs)))
+def test_echo_stream_always_joins_to_complete(pairs):
+    history = msgs(*pairs)
+    assert "".join(EchoClient().stream(history)) == EchoClient().complete(history)
+
+
 def test_echo_accepts_tuple():
     assert EchoClient().complete(tuple(hi())) == "You said: hi"
