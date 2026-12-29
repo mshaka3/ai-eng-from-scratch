@@ -110,7 +110,7 @@ A **generator-based** context manager (built with `@contextlib.contextmanager`) 
 - The data is written to a temporary file **in the same directory** as `path`. When the block finishes normally, the temporary file atomically replaces `path`.
 - While the block runs, `path` is untouched: it keeps its old content, or does not exist if it did not exist before.
 - If the block raises, `path` keeps its old content (or stays nonexistent), the temporary file is removed, and the exception propagates.
-- In every case, no extra files are left in the directory afterwards, and the yielded file is closed.
+- In every case, no extra files are left in the directory afterwards, and the yielded file is closed. That includes the final replace failing (for example because `path` is a directory): its error propagates, and the temporary file is removed.
 - `mode` is `"w"` (text, using `encoding`) or `"wb"` (binary, `encoding` ignored). Any other mode raises `ValueError` before any file is created.
 - `path` may be a `str` or a `pathlib.Path`.
 
