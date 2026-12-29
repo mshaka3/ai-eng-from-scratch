@@ -36,17 +36,9 @@ class FakeClient:
         return f"{self.replies.pop(0)}"
 
     def stream(self, messages: Sequence[Message]) -> Iterator[str]:
-        if len(self.replies) == 0:
-            raise ScriptExhausted
-
-        self.calls.append(tuple(messages))
-
-        reply = self.replies.pop(0)
-        chunks: list[str] = []
+        reply = self.complete(messages)
         for i in range(0, len(reply), self.chunk_size):
-            chunks.append(reply[i : i + self.chunk_size])
-
-        return iter(chunks)
+            yield reply[i : i + self.chunk_size]
 
 
 class EchoClient:
@@ -60,15 +52,6 @@ class EchoClient:
         return f"You said: {msg}"
 
     def stream(self, messages: Sequence[Message]) -> Iterator[str]:
-        chunks: list[str] | None = None
-
-        for message in messages:
-            if message.role == "user":
-                msg = message.content
-                chunks = []
-                for i in range(0, len(msg), 2):
-                    chunks.append(msg[i : i + 2])
-        if chunks is None:
-            raise ValueError("no messages with user role found")
-
-        return iter(f"You said: {''.join(chunks)}")
+        reply = self.complete(messages)
+        for i in range(0, len(reply), 2):
+            yield reply[i : i + 2]

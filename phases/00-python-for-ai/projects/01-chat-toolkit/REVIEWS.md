@@ -93,3 +93,36 @@ Carried over (worth doing, not blocking):
 - **`EchoClient.stream` still duplicates `complete`** (same loop, same error). It's correct now, but any future change to the rule must be made twice. `return iter([self.complete(messages)])` removes the copy.
 - **Its chunking does nothing:** `iter("You said: ...")` iterates the *string*, one character at a time, so the 2-character chunks are joined and re-split into characters. If you want real chunks, build the full reply first, then chunk it as `FakeClient.stream` does. M3 (generators) is a good moment to redo both.
 - From the first M2 Review: the `_next_reply` helper for `FakeClient`'s shared lines, `self._replies`, `Role.USER` instead of `"user"`, `raise ScriptExhausted("no replies left")`, and `if not self.replies`.
+
+## M3 · Generators (2026-12-28)
+
+**Checks:** tests 44/45 (1 new test, see below) · ruff: clean · pyright: clean.
+
+Good: the call-time checks in a normal function that returns a generator (`batched`, `chunk_text`), and the opposite for `read_jsonl`, where `open` stays inside the generator so a missing file fails on the first `next()`. Append-then-check in `batched`, so a batch never reads an extra item. The `try` wrapped around `json.loads` alone, with `raise ... from err`. `enumerate(f, start=1)` counting blank lines too. The yield-then-check stop rule in `chunk_text`.
+
+### Must fix
+
+1. **`read_jsonl` reads the file in the machine's default encoding, not UTF-8.** `open(path)` without `encoding=` uses the locale's encoding: UTF-8 on your laptop, but ASCII in many Docker images and cp1252 on Windows. There, `{"a": "café"}` raises `UnicodeDecodeError`. JSON Lines files are always UTF-8, so pass `encoding="utf-8"`. Running Python with `-X warn_default_encoding` flags every `open` that forgets it. *New test: `test_read_jsonl_decodes_utf8_whatever_the_default_encoding` runs your function in a fresh Python whose default is ASCII. The Instructions now say it too.*
+
+### Should fix
+
+2. **Error messages say where, but not what.** `ValueError("line 3")` leaves the reader guessing. Say what went wrong: `f"line {line_number}: not valid JSON ({err.msg})"` and `f"line {line_number}: expected a JSON object, got {type(obj).__name__}"`. Same for `"bad n value"` → `f"n must be >= 1, got {n}"`, and `"error in input values"`, which should name the argument that's wrong (three checks, three messages).
+3. **Type the helpers and make them private.** `generate_items` and `chunk_it` have no return type, and `items = []` is a `list[Unknown]` to pyright, so nothing checks what they yield. Write `def _batches[T](iterable: Iterable[T], n: int) -> Iterator[list[T]]:` with `items: list[T] = []`, and `def _chunks(...) -> Iterator[str]:`. The leading `_` says "internal: call `batched`/`chunk_text` instead".
+4. **`if len(items):` → `if items:`** (truthiness, as in M1 and M2).
+
+### Optional, carried over from M2
+
+5. **Redo the two `stream` methods as generators.** `FakeClient.stream` can `yield` each slice instead of building a list. `EchoClient.stream` can `yield self.complete(messages)` (or chunk that reply), which removes the duplicated loop for good. Watch out: a `yield` makes `stream` lazy, so `ScriptExhausted` and the `ValueError` move from the call to the first `next()`. The M2 Instructions allow both.
+
+### Re-review (2026-12-29): ✅ M3 done
+
+**Checks:** tests 136/136 (M1–M3) · ruff: clean · pyright: clean.
+
+Fixed: `encoding="UTF-8"` in `read_jsonl` (the new test passes); the helpers are private and typed; `if items:`; a clearer `n` message. Optional item 5 done too: both `stream` methods are generators that reuse `complete`, so the "find the user message" and "pop a reply" rules each live in one place, and `EchoClient.stream` now yields real 2-character chunks.
+
+Carried over (worth doing, not blocking):
+- **The non-object message is wrong.** `[1, 2]` *is* valid JSON, so "not a valid JSON" misleads whoever debugs the file. Say `f"line {line_number}: expected a JSON object, got {type(obj).__name__}"`.
+- **`chunk_text`'s message names no argument.** Three checks, three messages: `f"size must be >= 1, got {size}"`, and so on.
+- **`items = []` is `list[Unknown]`** to pyright: write `items: list[T] = []` so it checks what you append.
+- **Know the cost of a generator `stream`:** `FakeClient.stream(...)` now does nothing until iterated, so a stream that is created but never read doesn't record the call or use up a reply. That's allowed here, but it's the kind of laziness that surprises people in tests.
+- From M2: `self._replies`, `Role.USER` instead of `"user"`, `raise ScriptExhausted("no replies left")`, `if not self.replies`, and `self.replies.pop(0)` without the f-string.
