@@ -19,7 +19,7 @@ The starter's `AbstractContextManager[IO[Any]]` describes what callers get. Once
 
 <details><summary>Hint 4: order of operations in <code>atomic_write</code></summary>
 
-Validate the mode, then create the temp file, then `try: yield f`. On an exception: close the file, delete the temp file, then re-raise. After a normal exit: close the file, then `os.replace(tmp, path)`.
+Validate the mode, then create the temp file, then `try: yield f`. On an exception: close the file, delete the temp file, then re-raise. After a normal exit: close the file, then `os.replace(tmp, path)`. Put those two lines inside the `try` too, right after the `yield`: if the replace fails, the same `except` then removes the temp file.
 </details>
 
 <details><summary>Hint 5: one line per message</summary>

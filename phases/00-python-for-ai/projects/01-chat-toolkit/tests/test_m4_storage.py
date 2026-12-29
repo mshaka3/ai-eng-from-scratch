@@ -161,6 +161,15 @@ def test_atomic_write_exception_new_file_never_appears(tmp_path):
     assert listing(tmp_path) == []
 
 
+def test_atomic_write_failed_replace_leaves_no_temp_file(tmp_path):
+    target = tmp_path / "out"
+    target.mkdir()  # a file can't replace a directory, so the final rename fails
+    with pytest.raises(OSError):
+        with atomic_write(target) as f:
+            f.write("x")
+    assert listing(tmp_path) == ["out"]
+
+
 def test_atomic_write_binary(tmp_path):
     target = tmp_path / "weights.bin"
     with atomic_write(target, mode="wb") as f:
