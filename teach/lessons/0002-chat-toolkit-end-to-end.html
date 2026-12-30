@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Toolkit, End to End</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<main>
+
+<div class="nav"><a href="0001-atomic-write-two-files.html">← Lesson 1: atomic write</a><a href="../reference/chat-toolkit.html">Reference: Project 1 checklist →</a></div>
+
+<h1>Chat toolkit, end to end</h1>
+<p class="subtitle">Project 1 recap · what you built, and what happens when you press Enter</p>
+
+<p class="lede">Over five Milestones you built the layer at the bottom of every LLM application: typed messages, a client interface any model can plug into, streamed replies, and conversations that survive a crash. This lesson follows one message through all five modules, so you can see each Milestone doing its job.</p>
+
+<div class="key">Every LLM app, whether a chatbot, an agent or a RAG pipeline, sends a list of role-tagged messages to a model and stores the reply. You built that loop yourself, and every piece of it is tested.</div>
+
+<h2>The five layers</h2>
+
+<table>
+<tr><th>Module</th><th>Milestone</th><th>Its job in a chat turn</th></tr>
+<tr><td><code>models.py</code></td><td>M1 · Classes</td><td><code>Message</code> and <code>Conversation</code> hold the transcript and enforce its rules (valid roles, system message first).</td></tr>
+<tr><td><code>client.py</code></td><td>M2 · Protocols</td><td><code>LLMClient</code> is the shape of "a model": <code>complete</code> and <code>stream</code>. <code>EchoClient</code> and <code>FakeClient</code> fit it without inheriting.</td></tr>
+<tr><td><code>text.py</code></td><td>M3 · Generators</td><td><code>read_jsonl</code> reads a saved chat lazily, with line numbers in its errors.</td></tr>
+<tr><td><code>storage.py</code></td><td>M4 · Context managers</td><td><code>save_conversation</code> writes through <code>atomic_write</code>, so a crash never leaves half a file.</td></tr>
+<tr><td><code>chat.py</code></td><td>M5 · Chat loop</td><td><code>chat</code>, <code>chat_stream</code> and <code>ChatSession</code> wire the four layers into one call.</td></tr>
+</table>
+
+<p>Each layer only knows the ones below it. That's why <code>load_conversation</code> took you two lines (M3's <code>read_jsonl</code> + M1's <code>from_api</code>), and why <code>ChatSession</code> works with any client.</p>
+
+<h2>One turn: <code>session.send("hi")</code></h2>
+
+<p>Step through with <strong>Next</strong>. The yellow lines are running, and the box underneath shows the conversation in memory and the folder on disk. After step 4, switch between a client that replies and one that raises. Every state shown here was checked against your code.</p>
+
+<div class="stepper"><script type="application/json">
+{
+  "stateLabel": "Memory and disk",
+  "code": [
+    "session = ChatSession.resume(EchoClient(), \"chat.jsonl\")",
+    "session.send(\"hi\")",
+    "  chat(client, conversation, \"hi\")                 # M5",
+    "    request = [*conversation.messages,",
+    "               Message(Role.USER, \"hi\")]           # M1",
+    "    reply = client.complete(request)               # M2",
+    "    conversation.add(Role.USER, \"hi\")              # M1",
+    "    conversation.add(Role.ASSISTANT, reply)",
+    "  save_conversation(conversation, path)            # M4",
+    "    with atomic_write(path) as f:",
+    "        f.write(json.dumps(message) + \"\\n\")  # per message",
+    "  return reply.content"
+  ],
+  "shared": [
+    {"title": "1 · `resume`: there's no file yet", "text": "`load_conversation` raises `FileNotFoundError` (from `read_jsonl`, M3), and your `except` turns it into an empty `Conversation`. No file is created: nothing has been said yet.", "hl": [0],
+     "files": [{"name": "conversation", "content": "`[]`", "note": "0 messages"}, {"name": "chat.jsonl", "content": "does not exist"}]},
+    {"title": "2 · `send` hands the turn to `chat`", "text": "`ChatSession` is a dataclass holding a client, a path and a conversation. `send` is three lines because the layers below do the work.", "hl": [1, 2],
+     "files": [{"name": "conversation", "content": "`[]`"}, {"name": "chat.jsonl", "content": "does not exist"}]},
+    {"title": "3 · Build the request without touching the conversation", "text": "A new list: the history so far plus the new user message. `Message` validates itself in `__post_init__` (M1), so a non-`str` would fail here, before anything changes.", "hl": [3, 4],
+     "files": [{"name": "conversation", "content": "`[]`", "note": "still untouched"}, {"name": "request", "content": "`[user: \"hi\"]`", "note": "a separate list", "new": true}]},
+    {"title": "4 · Call the model: the risky part comes first", "text": "`client` is anything with `complete` and `stream`: that's the `LLMClient` Protocol (M2). The call goes first because it's the step most likely to fail: a network error, a rate limit, or here a script that ran out.", "hl": [5],
+     "files": [{"name": "conversation", "content": "`[]`", "note": "still untouched"}]}
+  ],
+  "branches": {
+    "Client replies": [
+      {"title": "5 · Only now change the conversation", "text": "The reply arrived, so both messages are added. M1's `add` enforces the rules and returns the `Message`, which `chat` returns.", "hl": [6, 7],
+       "files": [{"name": "conversation", "content": "user: `\"hi\"` · assistant: `\"You said: hi\"`", "note": "2 messages", "new": true}, {"name": "chat.jsonl", "content": "does not exist"}]},
+      {"title": "6 · Save atomically", "text": "`atomic_write` (M4) yields a temp file in the same folder. One JSON line per message goes there, never into `chat.jsonl` directly.", "hl": [8, 9, 10],
+       "files": [{"name": "conversation", "content": "2 messages"}, {"name": "tmpk3x9q0", "content": "2 JSON lines", "note": "being written", "new": true}]},
+      {"title": "7 · Close, rename, return", "text": "The temp file is closed and renamed to `chat.jsonl` in one step. The next `resume` reads it back through `read_jsonl` and `from_api`. That's the full loop.", "hl": [11],
+       "files": [{"name": "conversation", "content": "2 messages"}, {"name": "chat.jsonl", "content": "2 lines: `{\"role\": \"user\", ...}` and `{\"role\": \"assistant\", ...}`", "new": true}]}
+    ],
+    "Client raises": [
+      {"title": "5 · `complete` raises `ScriptExhausted`", "text": "With `FakeClient([])` the script is empty. The exception leaves `chat` before either `add` line ran, so the conversation has 0 messages. All-or-nothing, without a single line of cleanup code.", "hl": [5],
+       "files": [{"name": "conversation", "content": "`[]`", "note": "unchanged"}, {"name": "chat.jsonl", "content": "does not exist", "note": "unchanged"}]},
+      {"title": "6 · `send` never reaches the save", "text": "The exception passes through `send` too, so `save_conversation` never runs. The caller sees the original `ScriptExhausted` (your custom exception from M2) and can decide what to do.", "hl": [1, 8],
+       "files": [{"name": "conversation", "content": "`[]`", "note": "unchanged"}, {"name": "chat.jsonl", "content": "does not exist", "note": "unchanged"}]}
+    ]
+  }
+}
+</script></div>
+
+<h2>Streaming: <code>chat_stream</code></h2>
+
+<p>The same turn, but the reply arrives in chunks so a UI can show it being typed. Your M3 generator skills make the hard rules automatic: the conversation only changes once the loop is finished.</p>
+
+<div class="stepper"><script type="application/json">
+{
+  "stateLabel": "Memory",
+  "code": [
+    "def chat_stream(client, conversation, text):",
+    "    chunks = []",
+    "    for chunk in client.stream([*conversation.messages,",
+    "                                Message(Role.USER, text)]):",
+    "        chunks.append(chunk)",
+    "        yield chunk                  # the caller gets it now",
+    "    conversation.add(Role.USER, text)",
+    "    conversation.add(Role.ASSISTANT, \"\".join(chunks))",
+    "",
+    "for piece in chat_stream(client, conversation, \"more\"):",
+    "    print(piece, end=\"\")"
+  ],
+  "shared": [
+    {"title": "1 · Calling `chat_stream` runs nothing", "text": "It contains `yield`, so calling it only creates a generator (M3). The client hasn't been called yet.", "hl": [9],
+     "files": [{"name": "conversation", "content": "2 messages", "note": "from the turn above"}]},
+    {"title": "2 · First `next()`: the stream starts", "text": "The `for` loop asks for the first item. The body runs up to `yield` and hands over `\"Yo\"`, the first 2-character chunk of `\"You said: more\"`.", "hl": [1, 2, 3, 4, 5, 10],
+     "files": [{"name": "conversation", "content": "2 messages", "note": "unchanged"}, {"name": "chunks", "content": "`[\"Yo\"]`", "new": true}]}
+  ],
+  "branches": {
+    "Read to the end": [
+      {"title": "3 · Chunk after chunk", "text": "Each `next()` resumes after `yield`, fetches the next chunk, keeps it and hands it out. The caller prints them as they come: `Yo` `u ` `sa` `id` `: ` `mo` `re`.", "hl": [4, 5, 10],
+       "files": [{"name": "conversation", "content": "2 messages", "note": "still unchanged"}, {"name": "chunks", "content": "7 chunks"}]},
+      {"title": "4 · The loop ends: now commit", "text": "The client's stream is exhausted, so the code after the loop runs. Both messages are added, with the joined chunks as the assistant's content.", "hl": [6, 7],
+       "files": [{"name": "conversation", "content": "4 messages", "note": "assistant: `\"You said: more\"`", "new": true}]}
+    ],
+    "Stop early": [
+      {"title": "3 · The caller hits `break` after `\"Yo\"`", "text": "Python closes the generator while it's paused at `yield`. The lines after the loop never run, so a half-read reply never gets into the conversation.", "hl": [5],
+       "files": [{"name": "conversation", "content": "2 messages", "note": "unchanged: checked on your code"}]}
+    ]
+  }
+}
+</script></div>
+
+<p class="aside">In the demo, only <code>send</code> saves. <code>chat_stream</code> updates memory, and <code>demo.py</code> calls <code>save_conversation</code> itself after each streamed reply.</p>
+
+<h2>Check yourself</h2>
+
+<p>These mix all five Milestones on purpose. Answer before you look back up.</p>
+
+<div class="quiz"><script type="application/json">
+[
+  {"q": "`session.send(\"hi\")` succeeds. How many messages were added?",
+   "options": ["One: the user message", "Two: user, then assistant", "Three: system, user, assistant"],
+   "answer": 1, "why": "One turn is two messages: what the user said, and the model's reply as an `ASSISTANT` message."},
+  {"q": "The client raises inside `chat`. What changed in the conversation?",
+   "options": ["Nothing at all changed", "Only the user message", "Both messages were added"],
+   "answer": 0, "why": "The client is called before either `add`, so the exception leaves before any change."},
+  {"q": "Which Milestone's code makes `load_conversation` report line numbers?",
+   "options": ["M1's `from_api` validation", "M4's `atomic_write` manager", "M3's `read_jsonl` generator"],
+   "answer": 2, "why": "`load_conversation` reads through `read_jsonl`, which counts lines with `enumerate(f, start=1)`."},
+  {"q": "Why does `ChatSession` accept an `EchoClient` without inheritance?",
+   "options": ["`LLMClient` is a Protocol", "`EchoClient` subclasses `ChatSession` directly", "Dataclasses ignore field types"],
+   "answer": 0, "why": "A `Protocol` is satisfied by any class with matching methods, like a TS interface."},
+  {"q": "A loop over `chat_stream(...)` breaks after one chunk. The conversation?",
+   "options": ["Has the partial reply", "Gets the user message", "Is left completely unchanged"],
+   "answer": 2, "why": "The `add` lines sit after the loop; a closed generator never reaches them."},
+  {"q": "When does `chat_stream(...)` call `client.stream`?",
+   "options": ["When `chat_stream` is called", "On the first `next()`", "After the last chunk"],
+   "answer": 1, "why": "A generator's body, the client call included, starts running only on the first `next()`."}
+]
+</script></div>
+
+<h2>Run it for real</h2>
+
+<p>The same code, in your terminal. Type messages, watch the reply stream in, quit, run it again, and the conversation resumes from <code>chat.jsonl</code>:</p>
+
+<pre>uv run python phases/00-python-for-ai/projects/01-chat-toolkit/demo.py</pre>
+
+<p>Try <code>/history</code>, then open <code>chat.jsonl</code> and compare it with step 7 above. The replies are only "You said: …" because the client is <code>EchoClient</code>. In Phase 5 you'll write a client for a real model with the same two methods, and none of this code changes.</p>
+
+<div class="callout">
+<p><strong>Read next:</strong> the Python Tutorial's <a href="https://docs.python.org/3/tutorial/classes.html">chapter 9, "Classes"</a>. It covers classes, iterators and generators in one place, so it reviews M1 and M3 together. If you have <em>Fluent Python</em> (2nd ed.), chapters 13 (Protocols), 17 (generators) and 18 (<code>with</code>) go deeper on M2–M4.</p>
+<p>Everything you should know after Project 1, in one page: the <a href="../reference/chat-toolkit.html">Project 1 checklist</a>.</p>
+</div>
+
+<p class="footer">Something in a step not adding up, or curious how a real API client would plug in? Ask your teacher (Claude) in the terminal: follow-up questions are the point. · Next: Project 2, the batch runner.</p>
+
+</main>
+<script src="../assets/common.js"></script>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/stepper.js"></script>
+</body>
+</html>

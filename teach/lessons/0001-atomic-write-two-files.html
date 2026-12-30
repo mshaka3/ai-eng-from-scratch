@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atomic Write, Step by Step</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<main>
+
+<div class="nav"><span>Lesson 1 · Python for AI engineers</span><span><a href="../reference/context-managers.html">Reference: context managers</a> · <a href="0002-chat-toolkit-end-to-end.html">Lesson 2 →</a></span></div>
+
+<h1>Atomic write: two files, one name</h1>
+<p class="subtitle">Project 1 · Milestone 4 · <code>atomic_write</code></p>
+
+<p class="lede">You're stuck on "which file do I open, and which is the target?" Here is the short answer, then a step-by-step walk through what's on disk.</p>
+
+<div class="key">You never open the target. <code>path</code> is only a <em>name</em>: where the finished file must end up. You open a <em>different</em> file, the temp file, write everything there, and at the very end <em>rename</em> the temp file to <code>path</code>.</div>
+
+<h2>Who is who</h2>
+
+<table>
+<tr><th></th><th>Target</th><th>Temp file</th></tr>
+<tr><td>In the code</td><td><code>path</code> (a <code>str</code> or <code>Path</code>)</td><td><code>tmp</code>, from <code>NamedTemporaryFile(...)</code></td></tr>
+<tr><td>Example</td><td><code>chat.json</code></td><td><code>tmp0gafv1r5</code> (random name, same folder)</td></tr>
+<tr><td>Do you open it?</td><td><strong>No.</strong> Never.</td><td><strong>Yes.</strong> It's what you <code>yield</code>.</td></tr>
+<tr><td>Who writes to it?</td><td>Nobody</td><td>The caller, through <code>f</code></td></tr>
+<tr><td>In <code>os.replace(src, dst)</code></td><td><code>dst</code>, the second argument</td><td><code>src</code>, the first: <code>tmp.name</code></td></tr>
+</table>
+
+<p>A TypeScript analogy: it's an <em>immutable update</em>. You don't mutate the old object field by field, where a crash halfway leaves a broken mix. You build a complete new one, then swap the reference in one step: <code>state = next</code>. Here, <code>os.replace</code> is that swap, and the file name is the reference.</p>
+
+<h2>Watch it happen</h2>
+
+<p>Click <strong>Next</strong> to step through. The yellow line is the one running, and the box below the code shows the folder on disk. After step 5, switch between <strong>Block succeeds</strong> and <strong>Block raises</strong>. The file contents come from an experiment run on your Python 3.12, including the surprising step 5.</p>
+
+<div class="stepper"><script type="application/json">
+{
+ "stateLabel": "The folder on disk",
+ "code": [
+  "@contextmanager",
+  "def atomic_write(path, mode=\"w\", encoding=\"utf-8\"):",
+  "    ...  # check mode: not \"w\"/\"wb\" -> ValueError",
+  "    tmp = NamedTemporaryFile(dir=Path(path).parent, delete=False, ...)",
+  "    try:",
+  "        yield tmp                  # <- the caller's block runs now",
+  "        tmp.close()",
+  "        os.replace(tmp.name, path) # rename: from tmp, to path",
+  "    except BaseException:          # the block, close or rename failed",
+  "        tmp.close()",
+  "        os.remove(tmp.name)",
+  "        raise",
+  "",
+  "# the caller, e.g. save_conversation",
+  "with atomic_write(\"chat.json\") as f:",
+  "    f.write(\"NEW\")"
+ ],
+ "shared": [
+  {
+   "title": "1 · Before",
+   "text": "`chat.json` already exists with old content. `path` is just the string `\"chat.json\"`: nothing has been opened.",
+   "hl": [],
+   "files": [
+    {
+     "name": "chat.json",
+     "content": "`\"OLD\"`"
+    }
+   ]
+  },
+  {
+   "title": "2 · The `with` starts the generator",
+   "text": "`@contextmanager` runs the function body up to the first `yield`. First it checks `mode`, before anything exists on disk, so a bad mode leaves the folder clean.",
+   "hl": [
+    14,
+    2
+   ],
+   "files": [
+    {
+     "name": "chat.json",
+     "content": "`\"OLD\"`"
+    }
+   ]
+  },
+  {
+   "title": "3 · Create the temp file next to the target",
+   "text": "`Path(path).parent` is the folder that holds `chat.json`. `NamedTemporaryFile` creates and opens a new, empty file there with a random name. `delete=False` stops Python from deleting it when it's closed: you'll rename it instead.",
+   "hl": [
+    3
+   ],
+   "files": [
+    {
+     "name": "chat.json",
+     "content": "`\"OLD\"`"
+    },
+    {
+     "name": "tmp0gafv1r5",
+     "content": "`\"\"` (empty)",
+     "note": "new, open for writing",
+     "new": true
+    }
+   ]
+  },
+  {
+   "title": "4 · `yield tmp`: the function pauses, the caller's block runs",
+   "text": "The yielded value becomes `f`. So `f` is the temp file, not `chat.json`. That's the answer to \"which one do I open\".",
+   "hl": [
+    5,
+    14
+   ],
+   "files": [
+    {
+     "name": "chat.json",
+     "content": "`\"OLD\"`",
+     "note": "never opened"
+    },
+    {
+     "name": "tmp0gafv1r5",
+     "content": "`\"\"`",
+     "note": "this is `f`"
+    }
+   ]
+  },
+  {
+   "title": "5 · The caller writes",
+   "text": "`f.write(\"NEW\")` goes to the temp file. The surprise: on disk it's still empty. Python keeps small writes in a memory buffer and only writes them out on `close()` (or when the buffer fills).",
+   "hl": [
+    15
+   ],
+   "files": [
+    {
+     "name": "chat.json",
+     "content": "`\"OLD\"`",
+     "note": "untouched: a reader now sees the old file"
+    },
+    {
+     "name": "tmp0gafv1r5",
+     "content": "`\"\"` on disk",
+     "note": "`\"NEW\"` is in Python's buffer"
+    }
+   ]
+  }
+ ],
+ "branches": {
+  "Block succeeds": [
+   {
+    "title": "6 · The block ends: the function resumes after `yield`",
+    "text": "No exception, so the function simply continues after `yield`, still inside the `try`. `close()` writes the buffer out and closes the file.",
+    "hl": [
+     6
+    ],
+    "files": [
+     {
+      "name": "chat.json",
+      "content": "`\"OLD\"`",
+      "note": "still untouched"
+     },
+     {
+      "name": "tmp0gafv1r5",
+      "content": "`\"NEW\"`",
+      "note": "complete, closed"
+     }
+    ]
+   },
+   {
+    "title": "7 · `os.replace(tmp.name, path)`: swap in one step",
+    "text": "A rename, not a copy. The temp file *becomes* `chat.json`, and the old `chat.json` disappears in the same instant. The temp name is gone, so nothing is left over. A reader sees the whole old file or the whole new file, never a mix. And if the rename itself failed (say `chat.json` is a folder), we're still inside the `try`, so the same `except` would delete the temp file.",
+    "hl": [
+     7
+    ],
+    "files": [
+     {
+      "name": "chat.json",
+      "content": "`\"NEW\"`",
+      "note": "it's the former temp file",
+      "new": true
+     }
+    ]
+   }
+  ],
+  "Block raises": [
+   {
+    "title": "6 · The block raises: the exception comes out of `yield`",
+    "text": "Say `json.dumps` hits a value it can't encode. The exception is re-raised inside the generator, at the paused `yield`, so `except BaseException` catches it. Lines 6–7 are skipped. Close the temp file first.",
+    "hl": [
+     5,
+     8,
+     9
+    ],
+    "files": [
+     {
+      "name": "chat.json",
+      "content": "`\"OLD\"`",
+      "note": "still untouched"
+     },
+     {
+      "name": "tmp0gafv1r5",
+      "content": "`\"NEW\"` (half-done)",
+      "note": "closed, about to go"
+     }
+    ]
+   },
+   {
+    "title": "7 · `os.remove(tmp.name)`: delete the temp file",
+    "text": "The half-written data never reaches `chat.json`.",
+    "hl": [
+     10
+    ],
+    "files": [
+     {
+      "name": "chat.json",
+      "content": "`\"OLD\"`",
+      "note": "exactly as before the `with`"
+     }
+    ]
+   },
+   {
+    "title": "8 · Bare `raise`: the same exception continues",
+    "text": "`raise` with no argument re-raises the exception being handled, unchanged. It leaves the `with`, and the caller sees the original error, as if `atomic_write` weren't there.",
+    "hl": [
+     11
+    ],
+    "files": [
+     {
+      "name": "chat.json",
+      "content": "`\"OLD\"`"
+     }
+    ]
+   }
+  ]
+ }
+}
+</script></div>
+
+<p class="aside">Why the same folder? A rename is a single atomic step only within one filesystem. <code>/tmp</code> is often a different filesystem, and there a "rename" turns into copy-then-delete, which can be interrupted halfway. That's why the temp file is created with <code>dir=Path(path).parent</code>.</p>
+
+<h2>Check yourself</h2>
+
+<p>Answer without scrolling back up. Retrieving from memory is what makes it stick.</p>
+
+<div class="quiz"><script type="application/json">
+[
+  {"q": "Inside `with atomic_write(\"chat.json\") as f:`, what is `f`?",
+   "options": ["The open target file `path`", "The open temporary file `tmp`", "A copy of the target"],
+   "answer": 1, "why": "`f` is whatever the generator yields, and it yields `tmp`. The target is never opened."},
+  {"q": "In `os.replace(tmp.name, path)`, which argument is the destination?",
+   "options": ["The second one, `path`", "The first one, `tmp.name`", "Neither: it copies both"],
+   "answer": 0, "why": "Like `mv src dst`: from the first, to the second. The temp file is renamed to `path`."},
+  {"q": "The `with` block raises. What does `chat.json` contain afterwards?",
+   "options": ["The half-written new data", "Nothing: it was deleted", "Its old content, untouched"],
+   "answer": 2, "why": "On failure only the temp file is removed. The target was never opened, so it can't be damaged."},
+  {"q": "Why must `tmp.close()` come before `os.replace`?",
+   "options": ["It deletes the temp", "It flushes buffered writes", "It unlocks the target"],
+   "answer": 1, "why": "Until `close()`, recent writes can sit in Python's buffer. Rename first, and the target could be missing its end."},
+  {"q": "Why is `tmp` created in the same folder as `path`?",
+   "options": ["So both files share names", "So Python can find it", "So the rename stays atomic"],
+   "answer": 2, "why": "A rename is atomic only within one filesystem. Across filesystems it becomes a copy, which can be interrupted."},
+  {"q": "The `with` block is still running. Which files exist?",
+   "options": ["Both files at once", "Only the target file", "Only the temp file"],
+   "answer": 0, "why": "The temp file exists from step 3 on, and the target keeps its old content until the final rename."}
+]
+</script></div>
+
+<h2>Your turn</h2>
+
+<p>Write <code>atomic_write</code> from memory, using the step list instead of copying the code above. Then let the tests check you:</p>
+
+<pre>uv run pytest tests/test_m4_storage.py -k atomic -x</pre>
+
+<p>Before you run them, predict: which test checks step 2 (folder empty after a bad mode)? Which checks step 5 (target untouched during the block)? Find them in <code>tests/test_m4_storage.py</code> and see whether you were right.</p>
+
+<div class="callout">
+<p><strong>Read next:</strong> the Python docs on <a href="https://docs.python.org/3/library/contextlib.html#contextlib.contextmanager"><code>contextlib.contextmanager</code></a>. They're short, and after this lesson the sentence "the exception is reraised inside the generator at the point where the yield occurred" should read as obvious. For the two library calls: <a href="https://docs.python.org/3/library/os.html#os.replace"><code>os.replace</code></a> and <a href="https://docs.python.org/3/library/tempfile.html#tempfile.NamedTemporaryFile"><code>NamedTemporaryFile</code></a>.</p>
+</div>
+
+<p class="footer">Anything still unclear, like why <code>BaseException</code> rather than <code>Exception</code>, or what <code>delete=False</code> changes? Ask your teacher (Claude) in the terminal. Follow-up questions are the fastest way through. · Compressed version: <a href="../reference/context-managers.html">context managers reference</a>.</p>
+
+</main>
+<script src="../assets/common.js"></script>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/stepper.js"></script>
+</body>
+</html>

@@ -169,3 +169,48 @@ Carried over (worth knowing, not blocking):
 - Saving makes the file private (`0o600`), because the temp file's permissions survive the rename.
 - `Conversation` rule errors from `load_conversation` don't name the line.
 - `Timer._start` is first set in `__enter__`; declaring it in `__init__` (`self._start = 0.0`) keeps every attribute visible in one place.
+
+## M5 · Chat (2026-12-30)
+
+**Checks:** tests 24/25 (1 new test, see below) · ruff: 1 error · pyright: clean.
+
+Good: `chat` calls the client *before* touching the conversation, so a failing client changes nothing, and returns the `Message` from `add`. `chat_stream` is a real generator: it yields each chunk as it arrives and only appends both messages after the loop, so laziness, a failing stream and an early `break` all leave the conversation unchanged without a single extra line. `send` and `resume` reuse `chat`, `save_conversation` and `load_conversation`, so all of Project 1 is connected.
+
+### Must fix
+
+1. **`ChatSession` is a dataclass with a hand-written `__init__`** (the same slip as M1's first Review). When a class defines `__init__` itself, `@dataclass` keeps it and doesn't generate one, so the field and the constructor now tell different stories: `dataclasses.fields(ChatSession)` says `conversation` has no default, while your `__init__` defaults it to `None`. Anything that reads the fields (serializers, other dataclass tools) sees the wrong one, and every new field has to be added in two places. Delete the `__init__` and write `conversation: Conversation = field(default_factory=Conversation)`. *New test: `test_session_conversation_default_is_on_the_field`. The Instructions now say to delete the starter's `__init__`.*
+2. **ruff:** the copied Instructions comment above `ChatSession` is 294 characters long (E501). Delete it, and the `# TODO (M5)` comment on the class line.
+
+### Should fix
+
+3. **`return reply` at the end of `chat_stream`.** In a generator, `return x` doesn't hand `x` to the caller: it is stored in `StopIteration.value`, which a `for` loop ignores. Delete it. Also, name the list `chunks: list[str] = []`, since it holds chunks, not the reply.
+4. **`resume` packs everything into one conditional expression.** Build the conversation first, then one `return cls(client, path, conversation)`. Even better, EAFP as in M1: `try: conversation = load_conversation(path)` / `except FileNotFoundError: conversation = Conversation()`. That also avoids the gap between checking `exists()` and opening the file.
+5. **`chat` and `chat_stream` repeat the type check and the request** (`[*conversation.messages, Message(Role.USER, text)]`). A small private helper that checks `text` and returns the list keeps the two in step, the way `stream` reusing `complete` did in M3.
+6. Small things: `msg` → `reply` in `send`, and the typo "expcted".
+
+### Nice to know
+
+7. **If saving fails, memory and disk disagree.** `send` adds both messages, then `save_conversation` raises (for example, the disk is full): the caller sees the error, but `self.conversation` already has the turn while the file doesn't. The Instructions only cover a failing *turn*, so this is fine here. A stricter version would work on a copy and only adopt it after the save succeeds.
+
+### Re-review (2026-12-30): not done yet
+
+**Checks:** tests 200/201 · ruff: 1 error · pyright: clean.
+
+Fixed: `ChatSession` uses `field(default_factory=Conversation)` with the generated `__init__` (the new test passes); the copied comment is gone; `return` removed from `chat_stream` and the list renamed `chunks`; `reply` and the typo.
+
+Declined: item 5 (a shared helper for `chat` and `chat_stream`). Fair call: it's two short lines, and keeping each function readable on its own is a reasonable trade-off.
+
+Still open:
+1. **`resume` re-raises `FileNotFoundError`** (`except FileNotFoundError: raise` behaves exactly like having no `try`), so a missing file crashes instead of starting an empty session (`test_session_resume_missing_file_starts_empty`). In the `except`, start with an empty `Conversation()` instead.
+2. **ruff:** `Path` is no longer used, so remove its import.
+
+### Re-review (2026-12-30): ✅ M5 done, Project 1 complete
+
+**Checks:** tests 201/201 (M1–M5) · ruff: clean · pyright: clean.
+
+Fixed: `resume` handles `FileNotFoundError` by starting from an empty conversation, while a corrupt file's `ValueError` still propagates; the unused `Path` import is gone.
+
+Carried over (worth knowing, not blocking):
+- `Conversation([])` → `Conversation()`: the field already defaults to an empty list.
+- `chunks = []` → `chunks: list[str] = []`, so pyright checks what goes in.
+- If `save_conversation` fails inside `send`, memory and disk disagree (Review item 7).

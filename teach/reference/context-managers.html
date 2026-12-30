@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context Managers Reference</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<main>
+
+<div class="nav"><span>Reference · Python for AI engineers</span><a href="../lessons/0001-atomic-write-two-files.html">← Lesson 1: atomic write</a></div>
+
+<h1>Context managers</h1>
+<p class="subtitle">The <code>with</code> statement, both ways to build one, and the atomic-write recipe.</p>
+
+<h2>What <code>with X as y:</code> does</h2>
+<ol>
+<li><code>y = X.__enter__()</code></li>
+<li>The block runs.</li>
+<li><code>X.__exit__(exc_type, exc, tb)</code> <em>always</em> runs. All three are <code>None</code> if the block didn't raise.</li>
+<li>A truthy return from <code>__exit__</code> <strong>swallows</strong> the exception. <code>None</code> (no <code>return</code>) lets it propagate.</li>
+</ol>
+<p class="aside">TS: <code>try { … } finally { exit() }</code>, or TS 5.2's <code>using</code>. Source: <a href="https://docs.python.org/3/reference/compound_stmts.html#the-with-statement">the <code>with</code> statement</a>.</p>
+
+<h2>Class-based</h2>
+<pre>class Thing:
+    def __enter__(self) -&gt; Thing:
+        ...                      # setup
+        return self              # becomes `y`
+
+    def __exit__(self, exc_type, exc, tb) -&gt; None:
+        ...                      # cleanup; runs even on error
+        # no return -&gt; exceptions propagate</pre>
+<p>Use it when the object carries state you inspect afterwards, like <code>Timer.elapsed</code>.</p>
+
+<h2>Generator-based</h2>
+<pre>@contextmanager
+def thing() -&gt; Iterator[Resource]:
+    ...                          # setup (runs at the `with`)
+    try:
+        yield resource           # the block runs while paused here
+    except BaseException:
+        ...                      # only on failure
+        raise                    # bare raise: same exception, unchanged
+    ...                          # only on success
+    # or: try/finally for cleanup on both paths</pre>
+<p>The block's exception is re-raised <em>at the <code>yield</code></em>. Without <code>try</code>, the cleanup never runs. Source: <a href="https://docs.python.org/3/library/contextlib.html#contextlib.contextmanager"><code>contextlib.contextmanager</code></a>.</p>
+
+<h2>Atomic write recipe</h2>
+<table>
+<tr><th>Target</th><td><code>path</code>: a name only. Never opened.</td></tr>
+<tr><th>Temp file</th><td><code>NamedTemporaryFile(dir=Path(path).parent, delete=False, …)</code>: opened, yielded, written by the caller.</td></tr>
+</table>
+<ol>
+<li>Validate arguments <em>before</em> creating anything.</li>
+<li>Create the temp file in the <strong>same folder</strong> as the target, so the rename is atomic.</li>
+<li>In a <code>try</code>: <code>yield</code> it, then <strong>close</strong> (flushes the buffer), then <code>os.replace(tmp.name, path)</code>: from, to.</li>
+<li><code>except BaseException</code>: close it, <code>os.remove(tmp.name)</code>, bare <code>raise</code>. Because close and rename sit inside the <code>try</code>, this also cleans up when the rename itself fails.</li>
+</ol>
+
+<h2>Pitfalls seen so far</h2>
+<table>
+<tr><th>Pitfall</th><th>Fix</th></tr>
+<tr><td><code>if self.start:</code> skips a reading of <code>0.0</code> (falsy)</td><td><code>is not None</code> to test "was it set"; truthiness only for "is it empty"</td></tr>
+<tr><td>One attribute holding two meanings (start time, then duration)</td><td>Two attributes: private <code>_start</code>, public <code>elapsed</code></td></tr>
+<tr><td>Renaming before closing</td><td><code>close()</code>, then <code>os.replace</code></td></tr>
+<tr><td><code>raise err</code> or a new exception on cleanup</td><td>Bare <code>raise</code></td></tr>
+<tr><td>Close and rename after the <code>try</code>: a failed rename leaks the temp file</td><td>Put them inside the <code>try</code>, after the <code>yield</code></td></tr>
+<tr><td>Temp file in <code>/tmp</code></td><td><code>dir=Path(path).parent</code></td></tr>
+</table>
+
+</main>
+</body>
+</html>

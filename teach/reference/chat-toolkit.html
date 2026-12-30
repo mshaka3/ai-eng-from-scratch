@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 1 Checklist</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>ul.check { padding-left: 1.2rem; } ul.check li { margin: .35rem 0; }</style>
+</head>
+<body>
+<main>
+
+<div class="nav"><a href="../lessons/0002-chat-toolkit-end-to-end.html">← Lesson 2: chat toolkit, end to end</a><a href="context-managers.html">Context managers →</a></div>
+
+<h1>Project 1 checklist</h1>
+<p class="subtitle">Chat toolkit · finished 2026-12-30 · 5 Milestones · 201 tests · Reviews in <code>phases/00-python-for-ai/projects/01-chat-toolkit/REVIEWS.md</code></p>
+
+<table>
+<tr><th>Module</th><th>Milestone</th><th>What it does</th></tr>
+<tr><td><code>models.py</code></td><td>M1</td><td><code>Role</code>, <code>Message</code> (validates itself), <code>Conversation</code> (rules, <code>to_api</code>/<code>from_api</code>)</td></tr>
+<tr><td><code>client.py</code></td><td>M2</td><td><code>LLMClient</code> Protocol, <code>FakeClient</code> (scripted, records calls), <code>EchoClient</code>, <code>ScriptExhausted</code></td></tr>
+<tr><td><code>text.py</code></td><td>M3</td><td><code>batched</code>, <code>read_jsonl</code>, <code>chunk_text</code>: lazy helpers</td></tr>
+<tr><td><code>storage.py</code></td><td>M4</td><td><code>Timer</code>, <code>atomic_write</code>, <code>save_conversation</code>, <code>load_conversation</code></td></tr>
+<tr><td><code>chat.py</code></td><td>M5</td><td><code>chat</code>, <code>chat_stream</code>, <code>ChatSession</code> (saves after every turn, <code>resume</code>)</td></tr>
+</table>
+
+<p class="aside">If any line below feels shaky, reread that Milestone's Concept section.</p>
+<h2>Classes and dataclasses (M1)</h2>
+<ul class="check">
+<li><code>self</code> is the instance, and attributes set in <code>__init__</code> belong to that instance, not to the class.</li>
+<li>Dunder methods (<code>__len__</code>, <code>__eq__</code>, <code>__repr__</code>, ...) hook your class into Python's built-ins. A dataclass writes <code>__init__</code>, <code>__repr__</code> and <code>__eq__</code> for you; <code>frozen=True</code> makes instances immutable.</li>
+<li><strong>Never hand-write <code>__init__</code> in a dataclass.</strong> Defaults go on the field: <code>field(default_factory=list)</code> for anything mutable, so instances don't share one object. Validation goes in <code>__post_init__</code>.</li>
+<li><code>StrEnum</code> members equal their string values. <code>Role("user")</code> looks a member up by value and raises <code>ValueError</code> for unknown ones (EAFP: try it and handle the error, rather than checking first).</li>
+<li><code>isinstance(x, Role)</code> before <code>isinstance(x, str)</code>, because a <code>StrEnum</code> member <em>is</em> a <code>str</code>.</li>
+<li><code>@classmethod</code> + <code>cls()</code> builds an instance, so alternative constructors (<code>from_api</code>, <code>resume</code>) work for subclasses too.</li>
+</ul>
+<h2>Protocols (M2)</h2>
+<ul class="check">
+<li>A <code>Protocol</code> is a structural interface, like a TS <code>interface</code>: any class with matching methods satisfies it without inheriting from it. <code>@runtime_checkable</code> makes <code>isinstance</code> work, checking only that the methods exist.</li>
+<li>Custom exceptions (<code>class ScriptExhausted(Exception)</code>) let callers catch exactly your error. Don't reuse <code>RuntimeError</code>.</li>
+<li>Copy what you're given (<code>list(replies)</code>, <code>tuple(messages)</code>) when you need a snapshot that later changes can't affect.</li>
+<li><code>tuple[Message, ...]</code> is a <em>type</em>; <code>tuple(messages)</code> is a <em>value</em>. <code>iter("abc")</code> iterates characters; <code>iter(["abc"])</code> yields one string.</li>
+</ul>
+<h2>Generators (M3)</h2>
+<ul class="check">
+<li>A <code>yield</code> anywhere makes the whole function a generator: <strong>nothing in it runs until the first <code>next()</code></strong>, its <code>raise</code> statements included.</li>
+<li>When bad arguments must fail at call time, validate in a normal function and return a private generator. When errors should be lazy (a missing file), keep everything inside the generator.</li>
+<li>An iterator is one-shot. Generators make pipelines that hold one item at a time, so they work on infinite streams and files larger than memory.</li>
+<li><code>raise NewError(...) from err</code> keeps the original cause in the traceback.</li>
+<li>Open text files with <code>encoding="utf-8"</code>. The default depends on the machine.</li>
+</ul>
+<h2>Context managers (M4)</h2>
+<ul class="check">
+<li><code>with X as y:</code> calls <code>X.__enter__()</code> (its return value is <code>y</code>), runs the block, then always calls <code>X.__exit__(...)</code>, even after an exception. A truthy return from <code>__exit__</code> swallows the exception, so return nothing.</li>
+<li><code>@contextmanager</code>: setup before <code>yield</code>, cleanup after it. The block's exception comes out <em>at the <code>yield</code></em>, so cleanup needs <code>try</code>. Re-raise with a bare <code>raise</code>.</li>
+<li>Atomic write: write a temp file <strong>in the same folder</strong>, close it (flushes the buffer), then <code>os.replace(tmp, target)</code>. Readers see the whole old file or the whole new one. The cleanup must cover every step that can fail, the rename included.</li>
+<li><code>"w"</code> writes <code>str</code> with an encoding; <code>"wb"</code> writes <code>bytes</code> and takes no encoding.</li>
+</ul>
+<h2>Putting it together (M5)</h2>
+<ul class="check">
+<li><strong>All-or-nothing updates:</strong> do the risky part (the API call) first, change state only after it succeeded. Then a failure leaves nothing half-done.</li>
+<li>A generator that's abandoned (<code>break</code>, <code>.close()</code>) never runs the code after its loop, so put the "commit" step there.</li>
+<li><code>except SomeError:</code> should <em>handle</em> the error (give a fallback); <code>except X: raise</code> is the same as no <code>try</code>. Catch only the errors you have a plan for, and let the rest propagate.</li>
+<li>In a generator, <code>return value</code> never reaches a <code>for</code> loop.</li>
+</ul>
+<h2>Python habits that came up in every Review</h2>
+<ul class="check">
+<li><code>is not None</code> to ask "was it set"; truthiness (<code>if items:</code>) to ask "is it empty". <code>0</code>, <code>0.0</code> and <code>""</code> are falsy but real values.</li>
+<li><code>x not in ("a", "b")</code> rather than <code>x != "a" or x != "b"</code> (that one is always true).</li>
+<li>Write a rule once and reuse it (<code>stream</code> built on <code>complete</code>, <code>load_conversation</code> built on <code>read_jsonl</code>). Copies drift apart: that's where M2's three bugs came from.</li>
+<li>Error messages say what was wrong and show the value with <code>{x!r}</code>.</li>
+<li>Run <code>ruff check</code> and <code>pyright</code> before asking for a Review.</li>
+</ul>
+
+<h2>Still open (not blocking)</h2>
+<p>From the final re-reviews: <code>Conversation()</code> instead of <code>Conversation([])</code>; <code>chunks: list[str] = []</code>; <code>FakeClient</code> naming (<code>_replies</code>, a message for <code>ScriptExhausted</code>); <code>Role.USER</code> instead of <code>"user"</code>; the conversation and the file can disagree if a save fails inside <code>send</code>; a saved file becomes private (<code>0o600</code>).</p>
+
+<p class="footer">Try it: <code>uv run python phases/00-python-for-ai/projects/01-chat-toolkit/demo.py</code> · Next: Project 2, the batch runner (decorators, retries, <code>asyncio</code>).</p>
+
+</main>
+</body>
+</html>
