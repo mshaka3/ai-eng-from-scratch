@@ -187,6 +187,13 @@ def test_session_is_dataclass():
     assert [f.name for f in dataclasses.fields(ChatSession)] == ["client", "path", "conversation"]
 
 
+def test_session_conversation_default_is_on_the_field():
+    """The default belongs on the dataclass field, not in a hand-written __init__."""
+    field = {f.name: f for f in dataclasses.fields(ChatSession)}["conversation"]
+    assert field.default_factory is not dataclasses.MISSING
+    assert field.default_factory() == Conversation()
+
+
 def test_session_default_conversations_not_shared(tmp_path):
     a = ChatSession(EchoClient(), tmp_path / "a.jsonl")
     b = ChatSession(EchoClient(), tmp_path / "b.jsonl")
