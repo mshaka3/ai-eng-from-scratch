@@ -38,4 +38,6 @@ uv run ruff check phases/00-python-for-ai/projects/01-chat-toolkit
 uv run pyright phases/00-python-for-ai/projects/01-chat-toolkit/chat_toolkit
 ```
 
+When all five Milestones pass, try the result: `uv run python phases/00-python-for-ai/projects/01-chat-toolkit/demo.py` opens a chat in the terminal that streams its replies and saves itself to `chat.jsonl` (run it again to resume).
+
 When a Milestone's tests pass, ask for a Review ("review P1 M1") before you start the next one.
