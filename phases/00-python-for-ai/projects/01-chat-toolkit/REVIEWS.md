@@ -126,3 +126,46 @@ Carried over (worth doing, not blocking):
 - **`items = []` is `list[Unknown]`** to pyright: write `items: list[T] = []` so it checks what you append.
 - **Know the cost of a generator `stream`:** `FakeClient.stream(...)` now does nothing until iterated, so a stream that is created but never read doesn't record the call or use up a reply. That's allowed here, but it's the kind of laziness that surprises people in tests.
 - From M2: `self._replies`, `Role.USER` instead of `"user"`, `raise ScriptExhausted("no replies left")`, `if not self.replies`, and `self.replies.pop(0)` without the f-string.
+
+## M4 · Context managers (2026-12-29)
+
+**Checks:** tests 39/40 (1 new test, see below) · ruff: 1 error · pyright: clean.
+
+Good: `Timer` keeps the start time in a private `_start` and leaves `elapsed` as `None` until the block ends, so a start reading of `0.0` works. `atomic_write` checks `mode` before anything touches the disk, creates the temp file next to the target, passes `None` as the encoding in binary mode, closes before renaming, and re-raises with a bare `raise`. `save_conversation` reuses `to_api()` and `json.dumps`, and `load_conversation` is two lines built on your M3 `read_jsonl` and M1 `from_api`, so line numbers and every `Conversation` rule come for free.
+
+### Must fix
+
+1. **A failed rename leaves the temp file behind.** `tmp.close()` and `os.replace(...)` run *after* the `try`, so if the rename fails (for example `path` is an existing directory, or a permission error), nothing removes `tmpXXXX`. The Instructions say "in every case, no extra files are left". Move those two lines inside the `try`, right after the `yield`. The `except` you already have then cleans up for all three failures: the block, the close and the rename. *New test: `test_atomic_write_failed_replace_leaves_no_temp_file`. The reference solution had the same gap; the Instructions and Hints now say it explicitly.*
+2. **ruff:** remove the unused `from json.encoder import encode_basestring` (`uv run ruff check --fix` does it).
+
+### Should fix
+
+3. **Type `Timer`.** `def __enter__(self) -> Timer:`, `def __exit__(self, exc_type, exc_val, exc_tb) -> None:`, and `self.elapsed: float | None = None` in `__init__`. Without them, `with Timer() as t:` gives `t` an unknown type in the editor, and `-> None` also documents "I never suppress exceptions".
+4. **`if mode not in ("w", "wb"):`** reads as the rule itself, and `{mode!r}` in the message shows quotes, so an empty mode prints `''` instead of nothing.
+5. **`for conv in conversation.to_api():`** iterates over messages, so name it `message`. `f.write(json.dumps(message) + "\n")` is one line without the intermediate f-string.
+
+### Nice to know
+
+6. **The saved file ends up readable only by you.** `NamedTemporaryFile` creates files with permissions `0o600` (private), and `os.replace` keeps the temp file's permissions, so a `chat.jsonl` that was `0o644` becomes `0o600` after a save. For chat logs that's arguably a feature. Tools that must keep the old permissions copy them across with `os.chmod` before renaming. Not required here.
+7. **`load_conversation`'s errors from `Conversation` rules don't say which line** (e.g. an unknown role on line 7 says only what's wrong). The Instructions only require line numbers for invalid JSON, so this is fine, but real tools usually add them.
+
+### Re-review (2026-12-30): not done yet
+
+**Checks:** tests 176/176 (M1–M4) · ruff: 1 error · pyright: clean.
+
+Fixed: close and rename moved inside the `try`, so a failed rename now removes the temp file (the new test passes); `Timer` typed; `mode not in (...)`; `message` and `json.dumps(message) + "\n"` in `save_conversation`.
+
+Still open:
+1. **ruff:** the unused `from json.encoder import encode_basestring` is still there. `uv run ruff check --fix <project>` removes it.
+2. The error message still uses `{mode}`; `{mode!r}` makes an empty or whitespace mode visible.
+
+### Re-review (2026-12-30): ✅ M4 done
+
+**Checks:** tests 176/176 (M1–M4) · ruff: clean · pyright: clean.
+
+Fixed: the unused import is gone, and the mode error uses `{mode!r}`.
+
+Carried over (worth knowing, not blocking):
+- Saving makes the file private (`0o600`), because the temp file's permissions survive the rename.
+- `Conversation` rule errors from `load_conversation` don't name the line.
+- `Timer._start` is first set in `__enter__`; declaring it in `__init__` (`self._start = 0.0`) keeps every attribute visible in one place.
