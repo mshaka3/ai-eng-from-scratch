@@ -96,7 +96,7 @@ The streaming version of `chat`: a lazy iterator of the reply's chunks, for show
 - If the consumer stops early (`break`, `.close()`), the conversation is unchanged.
 
 ### `ChatSession`
-A **dataclass** with fields, in this order: `client: LLMClient`, `path: str | PathLike[str]`, `conversation: Conversation` (defaulting to a new empty conversation for every instance). It is a conversation that saves itself after every turn.
+A **dataclass** with fields, in this order: `client: LLMClient`, `path: str | PathLike[str]`, `conversation: Conversation` (defaulting to a new empty conversation for every instance). It is a conversation that saves itself after every turn. The dataclass generates `__init__`, so delete the starter's.
 - `send(text) -> str` runs one `chat` turn, saves the conversation to `path` (with `save_conversation`), and returns the reply's content.
   - If the turn fails, the exception propagates, and neither the conversation nor the file changes.
 - `ChatSession.resume(client, path)` is a **classmethod**. If `path` exists, it returns a session holding the conversation loaded from it; a corrupt file raises as `load_conversation` does. If `path` doesn't exist, it returns a session with an empty conversation, and doesn't create the file.
